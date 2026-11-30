@@ -1153,10 +1153,17 @@ def main():
     # Preview historical incident matches without modifying incident records.
     reconciled_incidents = reconcile_incidents(
         incidents,
-        dry_run=True
+        dry_run=False
     )
 
-# Do not call save_incidents() during this dry run.
+    # Save any new incidents from reconciliation.
+    existing_incidents = load_existing_incidents()
+    new_incidents = [
+        inc for inc in reconciled_incidents
+        if inc["incident_id"] not in existing_incidents
+    ]
+    if new_incidents:
+        save_incidents(new_incidents)
 
     # Display newly saved alerts.
     if new_alerts:
