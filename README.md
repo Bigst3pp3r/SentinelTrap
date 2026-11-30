@@ -9,19 +9,28 @@ SentinelTrap captures SSH authentication attempts, detects suspicious patterns (
 ## Architecture
 
 ```
-SSH Honeypot (Paramiko) → Event Collection → Normalization → Detection Engine
-                                                              ↓
-                                            Alert Deduplication → Incident Correlation
-                                                              ↓
-                                                    Data Persistence (JSONL)
-                                                              ↓
-                                                     Monitoring Dashboard (planned)
+SSH Honeypot (Paramiko)     HTTP Honeypot (FastAPI)
+         |                          |
+         +------------+-------------+
+                      |
+               Event Collection
+                      |
+                 Normalization
+                      |
+               Detection Engine
+                      |
+          Alert Deduplication → Incident Correlation
+                      |
+             Data Persistence (JSONL)
+                      |
+            Monitoring Dashboard (planned)
 ```
 
 ## Features
 
 ### Implemented
 - **SSH Honeypot** (`honeypots/ssh/server.py`) — Listens on `127.0.0.1:2222`, rejects all auth attempts, logs connections/events as JSONL
+- **HTTP Honeypot** (`honeypots/http/server.py`) — Listens on `127.0.0.1:8080`, decoy routes + catch-all handler, classifies suspicious requests (admin panels, sensitive files, scanners, shells, path traversal, XSS, SQLi), request size limiting
 - **Detection Rules** (`core/detector.py`):
   - SSH-001: Rapid brute force (≥5 attempts/60s)
   - SSH-002: Slow brute force (≥10 attempts/15min)
@@ -34,7 +43,6 @@ SSH Honeypot (Paramiko) → Event Collection → Normalization → Detection Eng
 - **Test Suite** — 17 unit tests covering detection, correlation, persistence, reconciliation
 
 ### Planned (per build plan)
-- HTTP honeypot (FastAPI)
 - Common event normalization module
 - SQLite persistence
 - IP intelligence enrichment
@@ -55,6 +63,9 @@ pip install -r requirements.txt
 # Run SSH honeypot (localhost only)
 python -m honeypots.ssh.server
 
+# Run HTTP honeypot (localhost only, in another terminal)
+python -m honeypots.http.server
+
 # In another terminal, run detector
 python core/detector.py
 ```
@@ -64,7 +75,8 @@ python core/detector.py
 ```
 SentinelTrap/
 ├── honeypots/
-│   └── ssh/server.py          # Paramiko SSH honeypot
+│   ├── ssh/server.py          # Paramiko SSH honeypot
+│   └── http/server.py         # FastAPI HTTP honeypot
 ├── core/
 │   └── detector.py            # Detection + correlation engine
 ├── database/                  # SQLite persistence (planned)
@@ -72,7 +84,8 @@ SentinelTrap/
 ├── logs/
 │   ├── ssh_events.jsonl       # Raw authentication events
 │   ├── ssh_alerts.jsonl       # Deduplicated alerts
-│   └── ssh_incidents.jsonl    # Correlated incidents
+│   ├── ssh_incidents.jsonl    # Correlated incidents
+│   └── http_events.jsonl      # HTTP request events
 ├── tests/
 │   └── test_detector.py       # 17 unit tests
 ├── requirements.txt
@@ -91,6 +104,7 @@ SentinelTrap/
 
 ## Event Schema (JSONL)
 
+### SSH Authentication Event
 ```json
 {
   "event_type": "authentication_attempt",
@@ -103,6 +117,42 @@ SentinelTrap/
   "timestamp": "2026-11-19T05:01:51.380140+00:00"
 }
 ```
+
+### HTTP Request Event
+```json
+{
+  "event_type": "http_sqli_probe",
+  "source_ip": "192.0.2.10",
+  "method": "GET",
+  "path": "/",
+  "query_params": {"id": "1' OR 1=1--"},
+  "headers": {"user-agent": "curl/7.68.0"},
+  "user_agent": "curl/7.68.0",
+  "status_code": 200,
+  "response_size": "67",
+  "duration_seconds": 0.001,
+  "body_size": 0,
+  "body_preview": "",
+  "is_suspicious": true,
+  "classification": "sqli_probe",
+  "event_id": "uuid",
+  "timestamp": "2026-11-30T17:24:40.272389+00:00"
+}
+```
+
+## HTTP Request Classifications
+
+| Classification | Description | Example |
+|----------------|-------------|---------|
+| `sensitive_file_request` | Requests for config/secrets files | `/.env`, `/config.json`, `/.git/config` |
+| `admin_panel_probe` | Common admin panel paths | `/admin`, `/phpmyadmin`, `/wp-admin` |
+| `scanner_probe` | Scanner/reconnaissance paths | `/robots.txt`, `/.git`, `/api/v1` |
+| `shell_probe` | Web shell backdoor paths | `/shell`, `/c99`, `/wso` |
+| `path_traversal_attempt` | Directory traversal sequences | `../../etc/passwd`, `%2e%2e%2f` |
+| `xss_probe` | Cross-site scripting payloads | `<script>alert(1)</script>` |
+| `sqli_probe` | SQL injection payloads | `' OR 1=1--`, `union select` |
+| `state_changing_request` | POST/PUT/PATCH/DELETE requests | Form submissions, API mutations |
+| `generic_request` | Benign/unknown requests | `/`, `/health`, `/login` (GET) |
 
 ## Safety
 
@@ -125,5 +175,5 @@ MIT — See LICENSE file (to be added).
 
 ## Status
 
-Active development. Phase 5 (incident lifecycle) complete. Phase 6 (HTTP honeypot) next.
+Active development. Phase 6 (HTTP honeypot) complete. Phase 7 (SQLite persistence) next.
 See `SentinelTrap_Build_Plan.md` for detailed roadmap and current checkpoint.
