@@ -411,7 +411,9 @@ Based on the latest development checkpoint (2026-12-01):
                                       (Phase 3); detector now imports
                                       from it
 
-  SQLite persistence                  Not started (next milestone)
+  SQLite persistence                  Implemented and tested (Phase 7
+                                      complete): database/schema.sql +
+                                      database/db.py, 20 database tests
 
   IP intelligence enrichment          Not started
 
@@ -422,8 +424,8 @@ Based on the latest development checkpoint (2026-12-01):
   Final documentation and demo        Not started
   -----------------------------------------------------------------------
 
-**Latest verified test checkpoint:** 35 tests passed (17 detector +
-18 normalizer, verified 2026-12-01 with `pytest tests/`). The
+**Latest verified test checkpoint:** 55 tests passed (17 detector +
+18 normalizer + 20 database, verified 2026-12-01 with `pytest tests/`). The
 previously reported `NameError` in the dry-run display section has
 been fixed: the display logic now uses the reconciled incident list
 and `new_incidents` is correctly derived from reconciliation results.
@@ -450,7 +452,11 @@ Work through these in order:
 4.  ~~Add `pytest` to `requirements.txt`~~ DONE (2026-12-01).
 5.  ~~Add a LICENSE file~~ DONE (2026-12-01): MIT LICENSE added at
     the repository root.
-6.  Begin SQLite persistence as the next major module (Phase 7).
+6.  ~~Begin SQLite persistence as the next major module (Phase 7).~~
+    DONE (2026-12-01): schema and persistence layer implemented and
+    tested. Remaining Phase 7 follow-up: wire the detector and
+    honeypots to write to SQLite (JSONL can remain as export) and add
+    a migration from the existing JSONL logs.
 
 Do not run destructive migrations against the only copy of the log
 files without a verified backup.

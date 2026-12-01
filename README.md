@@ -39,12 +39,17 @@ SSH Honeypot (Paramiko)     HTTP Honeypot (FastAPI)
 - **Alert Deduplication** — Stable SHA-256 fingerprints prevent duplicate alerts
 - **Incident Correlation** — Union-find grouping by shared events or source IP + time window
 - **Incident Lifecycle** — Create/update with preserved `created_at`, stable incident IDs
+- **SQLite Persistence** (`database/db.py`) — Schema with referential integrity, idempotent inserts (dedup enforced by UNIQUE keys), incident upsert preserving `created_at`, traceability link tables, dashboard summary queries
 - **Historical Reconciliation** — Match reconstructed incidents to existing records by ID or shared event IDs
 - **Event Normalization** (`core/normalizer.py`) — Canonical schema, timezone-aware UTC timestamps, source-event ID preservation, malformed-record tolerance
 - **Test Suite** — 35 unit tests covering detection, correlation, persistence, reconciliation, and normalization
 
 ### Planned (per build plan)
-- SQLite persistence
+- Wiring honeypots/detector to persist to SQLite (JSONL as export)
+- IP intelligence enrichment
+- Streamlit monitoring dashboard
+- Docker deployment
+- Full documentation
 - IP intelligence enrichment
 - Streamlit monitoring dashboard
 - Docker deployment
@@ -80,7 +85,10 @@ SentinelTrap/
 ├── core/
 │   ├── normalizer.py          # Canonical event normalisation
 │   └── detector.py            # Detection + correlation engine
-├── database/                  # SQLite persistence (planned)
+├── database/
+│   ├── schema.sql             # SQLite schema (events, alerts, incidents)
+│   ├── db.py                  # Persistence layer (insert/query)
+│   └── sentineltrap.db        # SQLite database (gitignored)
 ├── dashboard/                 # Streamlit dashboard (planned)
 ├── keys/
 │   └── ssh_host_key           # Persistent SSH host key (gitignored)
@@ -91,7 +99,8 @@ SentinelTrap/
 │   └── http_events.jsonl      # HTTP request events
 ├── tests/
 │   ├── test_detector.py       # Detection/correlation unit tests
-│   └── test_normalizer.py     # Normalization unit tests
+│   ├── test_normalizer.py     # Normalization unit tests
+│   └── test_database.py       # SQLite persistence unit tests
 ├── LICENSE
 ├── requirements.txt
 ├── SentinelTrap_Build_Plan.md # Full project plan (12 phases)
@@ -171,8 +180,8 @@ SentinelTrap/
 
 ```bash
 python -m pytest tests/ -v
-# 35 tests: detection rules, deduplication, correlation, lifecycle,
-# reconciliation, and normalization
+# 55 tests: detection rules, deduplication, correlation, lifecycle,
+# reconciliation, normalization, and database persistence
 ```
 
 ## License
@@ -181,5 +190,7 @@ MIT — See LICENSE file (to be added).
 
 ## Status
 
-Active development. Phase 6 (HTTP honeypot) complete. Phase 7 (SQLite persistence) next.
+Active development. Phases 1–7 complete (honeypots, detection,
+correlation, normalization, SQLite persistence). Next: wiring services
+into SQLite, then IP enrichment (Phase 8).
 See `SentinelTrap_Build_Plan.md` for detailed roadmap and current checkpoint.
