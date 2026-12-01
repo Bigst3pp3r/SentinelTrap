@@ -6,6 +6,11 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from core.normalizer import (
+    prepare_events,
+    load_ssh_events as load_events,
+)
+
 
 # =====================================================
 # CONFIGURATION
@@ -13,6 +18,8 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 
+# Event loading and normalisation live in core/normalizer.py.
+# EVENT_FILE is kept as the canonical path used there.
 EVENT_FILE = BASE_DIR / "logs" / "ssh_events.jsonl"
 ALERT_FILE = BASE_DIR / "logs" / "ssh_alerts.jsonl"
 INCIDENT_FILE = BASE_DIR / "logs" / "ssh_incidents.jsonl"
@@ -35,110 +42,7 @@ DISTRIBUTED_WINDOW = 900
 
 
 
-def prepare_events(events):
-    """
-    Normalise raw and pre-processed events so the detector
-    can accept both JSONL records and test data.
-    """
-    prepared = []
 
-    for index, event in enumerate(events):
-        if event.get("event_type") != "authentication_attempt":
-            continue
-
-        timestamp = event.get("_parsed_time") or event.get("timestamp")
-
-        try:
-            if isinstance(timestamp, str):
-                timestamp = datetime.fromisoformat(
-                    timestamp.replace("Z", "+00:00")
-                )
-
-            if not isinstance(timestamp, datetime):
-                continue
-
-            # Treat timestamps without timezone information as UTC.
-            if timestamp.tzinfo is None:
-                timestamp = timestamp.replace(tzinfo=timezone.utc)
-
-        except (ValueError, TypeError):
-            continue
-
-        normalised = dict(event)
-
-        normalised["_parsed_time"] = timestamp
-        normalised["_event_id"] = (
-            event.get("_event_id")
-            or event.get("event_id")
-            or f"event-{index + 1}"
-        )
-
-        normalised["source_ip"] = event.get("source_ip", "unknown")
-        normalised["username"] = event.get("username", "unknown")
-
-        prepared.append(normalised)
-
-    return sorted(
-        prepared,
-        key=lambda event: event["_parsed_time"]
-    )
-
-
-# =====================================================
-# EVENT LOADER
-# =====================================================
-
-def load_events():
-
-    if not EVENT_FILE.exists():
-        print("[!] SSH event log does not exist.")
-        return []
-
-    events = []
-
-    with EVENT_FILE.open("r", encoding="utf-8") as file:
-
-        for line_number, line in enumerate(file, start=1):
-
-            try:
-                event = json.loads(line)
-
-                if event.get("event_type") != "authentication_attempt":
-                    continue
-
-                timestamp = event.get("timestamp")
-                source_ip = event.get("source_ip")
-                username = event.get("username")
-
-                if not timestamp or not source_ip or not username:
-                    continue
-
-                event_time = datetime.fromisoformat(timestamp)
-
-                if event_time.tzinfo is None:
-                    event_time = event_time.replace(
-                        tzinfo=timezone.utc
-                    )
-
-                event["_parsed_time"] = event_time
-
-                # Support older events without event IDs.
-                event["_event_id"] = event.get(
-                    "event_id",
-                    f"legacy-{line_number}"
-                )
-
-                events.append(event)
-
-            except (json.JSONDecodeError, ValueError, TypeError):
-                print(
-                    f"[!] Skipping invalid event at line {line_number}"
-                )
-
-    return sorted(
-        events,
-        key=lambda event: event["_parsed_time"]
-    )
 
 
 # =====================================================

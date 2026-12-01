@@ -29,7 +29,7 @@ SSH Honeypot (Paramiko)     HTTP Honeypot (FastAPI)
 ## Features
 
 ### Implemented
-- **SSH Honeypot** (`honeypots/ssh/server.py`) — Listens on `127.0.0.1:2222`, rejects all auth attempts, logs connections/events as JSONL
+- **SSH Honeypot** (`honeypots/ssh/server.py`) — Listens on `127.0.0.1:2222`, rejects all auth attempts, logs connections/events as JSONL, persists its host key to `keys/ssh_host_key` so the server fingerprint stays stable across restarts
 - **HTTP Honeypot** (`honeypots/http/server.py`) — Listens on `127.0.0.1:8080`, decoy routes + catch-all handler, classifies suspicious requests (admin panels, sensitive files, scanners, shells, path traversal, XSS, SQLi), request size limiting
 - **Detection Rules** (`core/detector.py`):
   - SSH-001: Rapid brute force (≥5 attempts/60s)
@@ -40,10 +40,10 @@ SSH Honeypot (Paramiko)     HTTP Honeypot (FastAPI)
 - **Incident Correlation** — Union-find grouping by shared events or source IP + time window
 - **Incident Lifecycle** — Create/update with preserved `created_at`, stable incident IDs
 - **Historical Reconciliation** — Match reconstructed incidents to existing records by ID or shared event IDs
-- **Test Suite** — 17 unit tests covering detection, correlation, persistence, reconciliation
+- **Event Normalization** (`core/normalizer.py`) — Canonical schema, timezone-aware UTC timestamps, source-event ID preservation, malformed-record tolerance
+- **Test Suite** — 35 unit tests covering detection, correlation, persistence, reconciliation, and normalization
 
 ### Planned (per build plan)
-- Common event normalization module
 - SQLite persistence
 - IP intelligence enrichment
 - Streamlit monitoring dashboard
@@ -78,16 +78,21 @@ SentinelTrap/
 │   ├── ssh/server.py          # Paramiko SSH honeypot
 │   └── http/server.py         # FastAPI HTTP honeypot
 ├── core/
+│   ├── normalizer.py          # Canonical event normalisation
 │   └── detector.py            # Detection + correlation engine
 ├── database/                  # SQLite persistence (planned)
 ├── dashboard/                 # Streamlit dashboard (planned)
+├── keys/
+│   └── ssh_host_key           # Persistent SSH host key (gitignored)
 ├── logs/
 │   ├── ssh_events.jsonl       # Raw authentication events
 │   ├── ssh_alerts.jsonl       # Deduplicated alerts
 │   ├── ssh_incidents.jsonl    # Correlated incidents
 │   └── http_events.jsonl      # HTTP request events
 ├── tests/
-│   └── test_detector.py       # 17 unit tests
+│   ├── test_detector.py       # Detection/correlation unit tests
+│   └── test_normalizer.py     # Normalization unit tests
+├── LICENSE
 ├── requirements.txt
 ├── SentinelTrap_Build_Plan.md # Full project plan (12 phases)
 └── .gitignore
@@ -165,8 +170,9 @@ SentinelTrap/
 ## Testing
 
 ```bash
-python -m pytest tests/test_detector.py -v
-# 17 tests: detection rules, deduplication, correlation, lifecycle, reconciliation
+python -m pytest tests/ -v
+# 35 tests: detection rules, deduplication, correlation, lifecycle,
+# reconciliation, and normalization
 ```
 
 ## License

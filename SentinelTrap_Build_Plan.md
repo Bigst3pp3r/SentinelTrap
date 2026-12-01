@@ -3,8 +3,8 @@
 **Project type:** Cybersecurity honeypot and threat-monitoring portfolio
 project\
 **Development environment:** Windows 10, Python 3.12, VS Code\
-**Current implementation focus:** SSH honeypot and SSH threat-detection
-pipeline\
+**Current implementation focus:** SSH and HTTP honeypots, SSH
+threat-detection and incident pipeline; SQLite persistence next\
 **Project directory:** `SentinelTrap/`
 
 ------------------------------------------------------------------------
@@ -234,11 +234,10 @@ persistence when rewriting JSONL files.
 **Current implementation status:** - Incident correlation is
 implemented. - Incident creation and update logic is implemented. -
 Stable incident identity when a later alert joins has a regression
-test. - Historical reconciliation by shared source-event IDs has been
-prototyped and tested. - The current dry-run workflow still needs to be
-completed and reviewed against the existing log files. - The live
-incident records must not be modified until dry-run results and backups
-have been checked.
+test. - Historical reconciliation by shared source-event IDs is
+implemented, tested, and has been applied to the live incident
+records after verification of the pre-reconciliation backup files.
+- The dry-run `NameError` reported earlier has been fixed.
 
 **Completion criteria:** - Tests cover new, updated, unchanged,
 unrelated, and ambiguous incidents. - Incident IDs remain stable under
@@ -375,7 +374,7 @@ release.
 
 ## 6. Current project status
 
-Based on the latest development checkpoint:
+Based on the latest development checkpoint (2026-12-01):
 
   -----------------------------------------------------------------------
   Component                           Status
@@ -384,6 +383,8 @@ Based on the latest development checkpoint:
   environment                         
 
   Paramiko SSH honeypot               Implemented and locally tested
+                                      (host key persisted to keys/ and
+                                      reused across restarts)
 
   SSH session tracking                Implemented and tested
 
@@ -400,15 +401,17 @@ Based on the latest development checkpoint:
 
   Stable incident identity            Implemented and tested
 
-  Historical incident reconciliation  Prototype implemented; dry run
-                                      still under review
+  Historical incident reconciliation  Implemented and applied; backup
+                                      files verified before run
 
-  HTTP honeypot                       Not started
+  HTTP honeypot                       Implemented and locally tested
+                                      (Phase 6 complete)
 
-  Common event normalisation module   Planned; parts of normalisation
-                                      currently live in detector
+  Common event normalisation module   Implemented in core/normalizer.py
+                                      (Phase 3); detector now imports
+                                      from it
 
-  SQLite persistence                  Not started
+  SQLite persistence                  Not started (next milestone)
 
   IP intelligence enrichment          Not started
 
@@ -419,31 +422,38 @@ Based on the latest development checkpoint:
   Final documentation and demo        Not started
   -----------------------------------------------------------------------
 
-**Latest verified test checkpoint:** 17 test methods passed in the
-detector test suite. The most recent live detector dry run reached
-reconciliation but then raised a `NameError` because the display section
-still referenced `new_incidents`, which had intentionally been removed
-during dry-run testing. The display logic needs correction before
-another dry run.
+**Latest verified test checkpoint:** 35 tests passed (17 detector +
+18 normalizer, verified 2026-12-01 with `pytest tests/`). The
+previously reported `NameError` in the dry-run display section has
+been fixed: the display logic now uses the reconciled incident list
+and `new_incidents` is correctly derived from reconciliation results.
+The SSH detection and incident-lifecycle milestone (Phases 4--5) is
+considered complete, and the Phase 3 normalisation module is now in
+place. Phase 7 (SQLite persistence) is the next major module.
 
 ## 7. Immediate next actions
 
 Work through these in order:
 
-1.  Fix the dry-run display code so it no longer references
-    `new_incidents`.
-2.  Re-run the detector test suite and confirm all 17 tests pass.
-3.  Verify that the pre-reconciliation backups exist.
-4.  Run the detector in dry-run mode only.
-5.  Review matched, unmatched, and ambiguous historical incidents.
-6.  Improve reconciliation safety if the dry-run output reveals issues.
-7.  Apply reconciliation only after reviewing the proposed changes.
-8.  Verify alert-to-incident references and rerun all tests.
-9.  Mark the SSH detection and incident-lifecycle milestone complete.
-10. Begin the HTTP honeypot as the next major module.
+1.  Mark the HTTP honeypot (Phase 6) complete and update project
+    documentation accordingly. ~~DONE~~ (2026-12-01)
+2.  ~~Persist the SSH host key across restarts instead of generating a
+    new key on every run.~~ DONE (2026-12-01): host key is now loaded
+    from and saved to `keys/ssh_host_key`; `keys/` must stay out of
+    version control.
+3.  ~~Extract the event-normalisation logic into `core/normalizer.py`~~
+    DONE (2026-12-01): `core/normalizer.py` now owns timestamp
+    parsing, SSH/HTTP event normalisation, and JSONL loading; the
+    detector imports from it. HTTP event normalisation exists but is
+    not yet wired into the HTTP pipeline. Schema alignment between
+    SSH and HTTP events (e.g. `session_id`) is still open.
+4.  ~~Add `pytest` to `requirements.txt`~~ DONE (2026-12-01).
+5.  ~~Add a LICENSE file~~ DONE (2026-12-01): MIT LICENSE added at
+    the repository root.
+6.  Begin SQLite persistence as the next major module (Phase 7).
 
-Do not skip the dry-run review or run a destructive migration against
-the only copy of the log files.
+Do not run destructive migrations against the only copy of the log
+files without a verified backup.
 
 ## 8. Development workflow
 

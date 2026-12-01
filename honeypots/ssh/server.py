@@ -45,6 +45,8 @@ PORT = 2222
 BASE_DIR = Path(__file__).resolve().parents[2]
 LOG_DIR = BASE_DIR / "logs"
 LOG_FILE = LOG_DIR / "ssh_events.jsonl"
+KEY_DIR = BASE_DIR / "keys"
+HOST_KEY_FILE = KEY_DIR / "ssh_host_key"
 
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -202,9 +204,31 @@ def handle_connection(client_socket, address, host_key):
 # SERVER
 # ==========================================
 
-def start_honeypot():
+def load_or_create_host_key():
+    """
+    Load the persistent host key so the server fingerprint stays
+    stable across restarts. Generate and save it on first run.
+    """
+
+    if HOST_KEY_FILE.exists():
+        host_key = paramiko.RSAKey.from_private_key_file(str(HOST_KEY_FILE))
+        print(f"[+] Loaded host key from {HOST_KEY_FILE}")
+        return host_key
+
+    KEY_DIR.mkdir(parents=True, exist_ok=True)
 
     host_key = paramiko.RSAKey.generate(2048)
+    host_key.write_private_key_file(str(HOST_KEY_FILE))
+
+    print(f"[+] Generated new host key: {HOST_KEY_FILE}")
+    print(f"[+] Key fingerprint: {host_key.get_fingerprint().hex()}")
+
+    return host_key
+
+
+def start_honeypot():
+
+    host_key = load_or_create_host_key()
 
     server_socket = socket.socket(
         socket.AF_INET,

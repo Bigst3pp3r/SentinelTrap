@@ -10,5 +10,8 @@ __pycache__/
 logs/*
 database/*.db
 
+# SSH host keys
+keys/
+
 # IDE
 .vscode/
