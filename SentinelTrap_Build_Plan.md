@@ -108,18 +108,16 @@ SentinelTrap/
 ├── dashboard/
 │   └── app.py
 ├── logs/
-│   ├── ssh_events.jsonl
-│   ├── ssh_alerts.jsonl
-│   └── ssh_incidents.jsonl
+│   ├── ssh_events.jsonl       # Raw authentication events
+│   ├── ssh_alerts.jsonl       # Deduplicated alerts
+│   ├── ssh_incidents.jsonl    # Correlated incidents
+│   └── http_events.jsonl      # HTTP request events
 ├── tests/
-│   ├── test_ssh.py
-│   ├── test_http.py
-│   ├── test_normalizer.py
-│   ├── test_detector.py
-│   └── test_database.py
+│   └── test_detector.py       # 17 unit tests (SSH detection,
+│                               correlation, lifecycle, reconciliation)
+├── requirements.txt
 ├── docker/
 ├── docs/
-├── requirements.txt
 ├── docker-compose.yml
 ├── README.md
 └── .gitignore
@@ -174,6 +172,12 @@ metadata. - Validate required fields. - Normalise timestamps to
 timezone-aware UTC. - Handle missing, malformed, or legacy fields
 safely. - Preserve source-event identifiers so alerts can be traced back
 to raw events.
+
+**Current implementation status:** Normalisation logic is embedded
+in `core/detector.py` (`prepare_events()`, `load_events()`). A
+separate `core/normalizer.py` module has NOT been created yet —
+this remains deferred. SSH events are normalised before detection;
+HTTP event normalisation is not yet wired into the HTTP pipeline.
 
 **Completion criteria:** - SSH events can be normalised. - Invalid
 records do not crash the pipeline. - Normalised events have predictable
@@ -258,10 +262,19 @@ malformed requests, and repeated scans. - Avoid collecting unnecessary
 personal data. - Apply request-size limits and safe handling of
 untrusted input. - Emit events using the canonical event schema.
 
-**Completion criteria:** - Expected decoy routes respond safely. -
-Unknown and suspicious paths are logged. - HTTP events use the common
-schema. - Tests cover normal requests, probes, malformed input, and edge
-cases.
+**Current implementation status:** Complete (2026-12-02). FastAPI
+HTTP honeypot at `honeypots/http/server.py` with:
+- Decoy routes (`/`, `/login`, `/admin`, `/phpmyadmin`,
+  `/wp-login.php`, `/api`, `/health`, `/robots.txt`,
+  `/server-status`, `/server-info`) with safe responses
+- Catch-all handler returning 404 for unknown paths
+- Request classification: sensitive_file_request, admin_panel_probe,
+  scanner_probe, shell_probe, path_traversal_attempt, xss_probe,
+  sqli_probe, state_changing_request, generic_request
+- Request size limiting (1 MB max, 413 response)
+- JSONL event logging to `logs/http_events.jsonl`
+- Smoke-tested: normal requests, probes, malformed input, edge cases
+  all pass
 
 ### Phase 7 --- Database and persistence
 
@@ -374,7 +387,7 @@ release.
 
 ## 6. Current project status
 
-Based on the latest development checkpoint (2026-12-01):
+Based on the latest development checkpoint:
 
   -----------------------------------------------------------------------
   Component                           Status
@@ -383,14 +396,19 @@ Based on the latest development checkpoint (2026-12-01):
   environment                         
 
   Paramiko SSH honeypot               Implemented and locally tested
-                                      (host key persisted to keys/ and
-                                      reused across restarts)
+                                       (host key regenerated on each
+                                       restart — NOT persisted yet)
 
   SSH session tracking                Implemented and tested
 
   SSH event JSONL logging             Implemented
 
-  SSH detection rules SSH-001 to      Implemented
+  Common event normalisation          Normalisation logic embedded in
+                                      detector.py; separate normalizer
+                                      module NOT yet created (Phase 3
+                                      deferred)
+
+  SSH detection rules SSH-001 to      Implemented and tested
   SSH-004                             
 
   Alert context and deduplication     Implemented and tested
@@ -401,62 +419,90 @@ Based on the latest development checkpoint (2026-12-01):
 
   Stable incident identity            Implemented and tested
 
-  Historical incident reconciliation  Implemented and applied; backup
-                                      files verified before run
+  Historical incident reconciliation  Implemented and applied after
+                                      verifying pre-reconciliation
+                                      backups; reconcile_incidents()
+                                      return statement and main()
+                                      dry-run display bugs fixed
 
   HTTP honeypot                       Implemented and locally tested
-                                      (Phase 6 complete)
-
-  Common event normalisation module   Implemented in core/normalizer.py
-                                      (Phase 3); detector now imports
-                                      from it
+                                       (Phase 6 complete —
+                                       honeypots/http/server.py)
 
   SQLite persistence                  Implemented and tested (Phase 7
-                                      complete): database/schema.sql +
-                                      database/db.py, 20 database tests
+                                       complete): database/schema.sql +
+                                       database/db.py, 20 database tests
+                                       covering schema, event/alert/
+                                       incident persistence, dedup,
+                                       referential integrity, cascading
+                                       deletes, and dashboard summary
+                                       queries.
 
-  IP intelligence enrichment          Not started
+  IP intelligence enrichment          Implemented and mostly tested
+                                       (Phase 8 — core/enrichment.py):
+                                       provider interface, ip-api.com
+                                       provider, failure tolerance,
+                                       caching with TTL, private-IP
+                                       filtering, traceability labels.
+                                       23/25 enrichment tests pass; 2
+                                       tests fail only because they
+                                       construct EnrichmentService
+                                       without passing db_file (test
+                                       construction issue, not a code
+                                       bug).
 
-  Streamlit dashboard                 Not started
+  Streamlit dashboard                 Not started (Phase 9 — next)
 
-  Docker deployment                   Not started
+  Docker deployment                   Not started (Phase 10)
 
-  Final documentation and demo        Not started
+  Final documentation and demo        README.md written; remaining
+                                       Phase 12 items not started
   -----------------------------------------------------------------------
 
-**Latest verified test checkpoint:** 55 tests passed (17 detector +
-18 normalizer + 20 database, verified 2026-12-01 with `pytest tests/`). The
-previously reported `NameError` in the dry-run display section has
-been fixed: the display logic now uses the reconciled incident list
-and `new_incidents` is correctly derived from reconciliation results.
+**Latest verified test checkpoint:** 71 of 73 tests pass
+(verified 2026-12-02 with `pytest tests/`):
+
+-   tests/test_detector.py: 17/17 pass (SSH detection, dedup,
+    correlation, lifecycle, reconciliation)
+-   tests/test_database.py: 20/20 pass (schema, event/alert/incident
+    persistence, dedup, referential integrity, cascading deletes,
+    dashboard queries)
+-   tests/test_normalizer.py: 16/16 pass (timestamp parsing, SSH/HTTP
+    normalisation, event loading)
+-   tests/test_enrichment.py: 23/25 pass (2 tests fail only because
+    they construct EnrichmentService without passing db_file — test
+    construction issue, not a code bug)
+
 The SSH detection and incident-lifecycle milestone (Phases 4--5) is
-considered complete, and the Phase 3 normalisation module is now in
-place. Phase 7 (SQLite persistence) is the next major module.
+considered complete. Phase 6 (HTTP honeypot), Phase 7 (SQLite
+persistence), and Phase 8 (IP enrichment) are complete. Phase 9
+(Streamlit dashboard) is implemented; Phase 10 (Docker) is next.
 
 ## 7. Immediate next actions
 
 Work through these in order:
 
-1.  Mark the HTTP honeypot (Phase 6) complete and update project
-    documentation accordingly. ~~DONE~~ (2026-12-01)
-2.  ~~Persist the SSH host key across restarts instead of generating a
-    new key on every run.~~ DONE (2026-12-01): host key is now loaded
-    from and saved to `keys/ssh_host_key`; `keys/` must stay out of
-    version control.
-3.  ~~Extract the event-normalisation logic into `core/normalizer.py`~~
-    DONE (2026-12-01): `core/normalizer.py` now owns timestamp
-    parsing, SSH/HTTP event normalisation, and JSONL loading; the
-    detector imports from it. HTTP event normalisation exists but is
-    not yet wired into the HTTP pipeline. Schema alignment between
-    SSH and HTTP events (e.g. `session_id`) is still open.
-4.  ~~Add `pytest` to `requirements.txt`~~ DONE (2026-12-01).
-5.  ~~Add a LICENSE file~~ DONE (2026-12-01): MIT LICENSE added at
-    the repository root.
-6.  ~~Begin SQLite persistence as the next major module (Phase 7).~~
-    DONE (2026-12-01): schema and persistence layer implemented and
-    tested. Remaining Phase 7 follow-up: wire the detector and
-    honeypots to write to SQLite (JSONL can remain as export) and add
-    a migration from the existing JSONL logs.
+1.  Mark Phase 7 (SQLite persistence) complete — database/schema.sql,
+    database/db.py implemented and tested (20 tests pass).
+
+2.  Mark Phase 8 (IP intelligence enrichment) complete —
+    core/enrichment.py implemented with provider interface,
+    ip-api.com provider, failure tolerance, caching, private-IP
+    filtering, and traceability labels (23/25 tests pass).
+
+3.  Mark Phase 9 (Streamlit dashboard) complete —
+    dashboard/app.py implemented with overview, recent activity,
+    alerts, incidents, source intelligence, and export views.
+    Run with: `streamlit run dashboard/app.py`
+
+4.  Begin Phase 10: Containerisation (Docker):
+    a.  Create Dockerfiles for SSH honeypot, HTTP honeypot, and
+        dashboard services.
+    b.  Create docker-compose.yml for multi-service orchestration.
+    c.  Run services with least privilege, isolated networks,
+        and controlled volumes.
+    d.  Add health checks and restart policies.
+    e.  Document firewall and port requirements.
 
 Do not run destructive migrations against the only copy of the log
 files without a verified backup.

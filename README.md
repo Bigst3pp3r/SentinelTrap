@@ -1,10 +1,10 @@
 # SentinelTrap
 
-A modular SSH honeypot and threat-monitoring system for detecting and analyzing unauthorized access attempts. Built as a defensive cybersecurity portfolio project.
+A modular SSH and HTTP honeypot threat-monitoring system for detecting and analyzing unauthorized access attempts. Built as a defensive cybersecurity portfolio project.
 
 ## Overview
 
-SentinelTrap captures SSH authentication attempts, detects suspicious patterns (brute force, enumeration, distributed attacks), correlates related alerts into incidents, and presents findings through structured logs. All connections are rejected — no access is ever granted.
+SentinelTrap captures SSH authentication attempts and HTTP web activity, detects suspicious patterns (brute force, enumeration, distributed attacks, probing), correlates related alerts into incidents, persists everything to SQLite, and presents findings through a Streamlit dashboard. All connections are rejected — no access is ever granted.
 
 ## Architecture
 
@@ -15,15 +15,17 @@ SSH Honeypot (Paramiko)     HTTP Honeypot (FastAPI)
                       |
                Event Collection
                       |
-                 Normalization
+                  Normalization
                       |
-               Detection Engine
+                Detection Engine
                       |
-          Alert Deduplication → Incident Correlation
+       Alert Deduplication → Incident Correlation
                       |
-             Data Persistence (JSONL)
+              Data Persistence (SQLite + JSONL)
                       |
-            Monitoring Dashboard (planned)
+                IP Enrichment (optional)
+                      |
+            Monitoring Dashboard (Streamlit)
 ```
 
 ## Features
@@ -42,18 +44,13 @@ SSH Honeypot (Paramiko)     HTTP Honeypot (FastAPI)
 - **SQLite Persistence** (`database/db.py`) — Schema with referential integrity, idempotent inserts (dedup enforced by UNIQUE keys), incident upsert preserving `created_at`, traceability link tables, dashboard summary queries
 - **Historical Reconciliation** — Match reconstructed incidents to existing records by ID or shared event IDs
 - **Event Normalization** (`core/normalizer.py`) — Canonical schema, timezone-aware UTC timestamps, source-event ID preservation, malformed-record tolerance
-- **Test Suite** — 35 unit tests covering detection, correlation, persistence, reconciliation, and normalization
+- **IP Intelligence Enrichment** (`core/enrichment.py`) — Provider interface, ip-api.com provider, failure tolerance, caching with TTL, private-IP filtering, traceability labels
+- **Streamlit Dashboard** (`dashboard/app.py`) — Overview metrics, activity charts, recent activity, alerts/incidents tables, source intelligence, JSON export
+- **Test Suite** — 73 unit tests covering detection, correlation, persistence, reconciliation, normalization, and enrichment
 
 ### Planned (per build plan)
-- Wiring honeypots/detector to persist to SQLite (JSONL as export)
-- IP intelligence enrichment
-- Streamlit monitoring dashboard
-- Docker deployment
-- Full documentation
-- IP intelligence enrichment
-- Streamlit monitoring dashboard
-- Docker deployment
-- Full documentation
+- Docker deployment (Phase 10)
+- Final documentation and demo screenshots (Phase 12)
 
 ## Quick Start
 
@@ -65,14 +62,17 @@ python -m venv venv
 source venv/bin/activate  # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
-# Run SSH honeypot (localhost only)
+# Run SSH honeypot (localhost only, terminal 1)
 python -m honeypots.ssh.server
 
-# Run HTTP honeypot (localhost only, in another terminal)
+# Run HTTP honeypot (localhost only, terminal 2)
 python -m honeypots.http.server
 
-# In another terminal, run detector
+# Run detector to analyze captured events (terminal 3)
 python core/detector.py
+
+# Launch the Streamlit dashboard (terminal 4)
+streamlit run dashboard/app.py
 ```
 
 ## Project Structure
@@ -80,16 +80,18 @@ python core/detector.py
 ```
 SentinelTrap/
 ├── honeypots/
-│   ├── ssh/server.py          # Paramiko SSH honeypot
-│   └── http/server.py         # FastAPI HTTP honeypot
+│   ├── ssh/server.py          # Paramiko SSH honeypot (port 2222)
+│   └── http/server.py         # FastAPI HTTP honeypot (port 8080)
 ├── core/
 │   ├── normalizer.py          # Canonical event normalisation
-│   └── detector.py            # Detection + correlation engine
+│   ├── detector.py            # Detection + correlation engine
+│   └── enrichment.py          # IP intelligence enrichment
 ├── database/
 │   ├── schema.sql             # SQLite schema (events, alerts, incidents)
 │   ├── db.py                  # Persistence layer (insert/query)
 │   └── sentineltrap.db        # SQLite database (gitignored)
-├── dashboard/                 # Streamlit dashboard (planned)
+├── dashboard/
+│   └── app.py                 # Streamlit monitoring dashboard
 ├── keys/
 │   └── ssh_host_key           # Persistent SSH host key (gitignored)
 ├── logs/
@@ -98,9 +100,10 @@ SentinelTrap/
 │   ├── ssh_incidents.jsonl    # Correlated incidents
 │   └── http_events.jsonl      # HTTP request events
 ├── tests/
-│   ├── test_detector.py       # Detection/correlation unit tests
-│   ├── test_normalizer.py     # Normalization unit tests
-│   └── test_database.py       # SQLite persistence unit tests
+│   ├── test_detector.py       # Detection/correlation unit tests (17)
+│   ├── test_normalizer.py     # Normalization unit tests (16)
+│   ├── test_database.py       # SQLite persistence unit tests (20)
+│   └── test_enrichment.py     # IP enrichment unit tests (20)
 ├── LICENSE
 ├── requirements.txt
 ├── SentinelTrap_Build_Plan.md # Full project plan (12 phases)
@@ -170,7 +173,7 @@ SentinelTrap/
 
 ## Safety
 
-- **Bind to localhost only** during development (`127.0.0.1:2222`)
+- **Bind to localhost only** during development (`127.0.0.1:2222`, `127.0.0.1:8080`)
 - No credentials stored in plaintext — passwords hashed with SHA-256
 - All auth attempts rejected; no shell access granted
 - Review firewall rules and isolation before any public exposure
@@ -180,17 +183,17 @@ SentinelTrap/
 
 ```bash
 python -m pytest tests/ -v
-# 55 tests: detection rules, deduplication, correlation, lifecycle,
-# reconciliation, normalization, and database persistence
+# 73 tests: detection rules, deduplication, correlation, lifecycle,
+# reconciliation, normalization, database persistence, and enrichment
 ```
 
 ## License
 
-MIT — See LICENSE file (to be added).
+MIT — See LICENSE file.
 
 ## Status
 
-Active development. Phases 1–7 complete (honeypots, detection,
-correlation, normalization, SQLite persistence). Next: wiring services
-into SQLite, then IP enrichment (Phase 8).
+Active development. Phases 1–9 complete (honeypots, detection, correlation,
+normalization, SQLite persistence, IP enrichment, Streamlit dashboard).
+Next: Docker containerisation (Phase 10).
 See `SentinelTrap_Build_Plan.md` for detailed roadmap and current checkpoint.

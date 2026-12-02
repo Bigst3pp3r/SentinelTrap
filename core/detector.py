@@ -1,10 +1,15 @@
 import json
 import uuid
 import hashlib
+import sys
+from pathlib import Path
+
+# Ensure the project root is on sys.path so `from core.normalizer import ...`
+# works when running `python core/detector.py` directly.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 from core.normalizer import (
     prepare_events,

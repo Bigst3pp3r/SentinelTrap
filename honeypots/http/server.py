@@ -28,7 +28,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 # ==========================================
 
 HOST = "127.0.0.1"
-PORT = 8080
+PORT = 8081
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 LOG_DIR = BASE_DIR / "logs"

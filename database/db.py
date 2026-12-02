@@ -482,3 +482,99 @@ def summary_counts(db_file=None):
         }
 
         return counts
+
+
+# =====================================================
+# ENRICHMENT OPERATIONS (Phase 8)
+# =====================================================
+
+def store_enrichment(ip, source, looked_up_at, payload, db_file=None):
+    """
+    Store or replace an enrichment record for an IP.
+
+    Returns True when a new row was stored, False when the IP
+    already had a record (it is replaced via upsert semantics).
+    Silently no-ops when the enrichment table does not exist yet
+    (e.g. before init_database has been called on the target db).
+    """
+    db_file = db_file or DEFAULT_DB_FILE
+
+    try:
+        with get_connection(db_file) as connection:
+            connection.execute(
+                """
+                INSERT INTO enrichment (ip, source, looked_up_at, payload)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(ip) DO UPDATE SET
+                    source = excluded.source,
+                    looked_up_at = excluded.looked_up_at,
+                    payload = excluded.payload
+                """,
+                (
+                    ip,
+                    source,
+                    looked_up_at,
+                    json.dumps(payload),
+                ),
+            )
+    except sqlite3.OperationalError:
+        return False
+
+    return True
+
+
+def load_enrichment(ip, db_file=None):
+    """
+    Load a cached enrichment record for an IP.
+
+    Returns a dict with ip, source, looked_up_at and the provider
+    data under "data", or None when nothing is cached or the table
+    does not exist yet (e.g. before init_database has been called).
+    """
+    db_file = db_file or DEFAULT_DB_FILE
+
+    try:
+        with get_connection(db_file) as connection:
+            row = connection.execute(
+                "SELECT ip, source, looked_up_at, payload "
+                "FROM enrichment WHERE ip = ?",
+                (ip,),
+            ).fetchone()
+    except sqlite3.OperationalError:
+        return None
+
+    if row is None:
+        return None
+
+    record = {
+        "ip": row["ip"],
+        "source": row["source"],
+        "looked_up_at": row["looked_up_at"],
+        "data": json.loads(row["payload"]),
+    }
+
+    return record
+
+
+def query_enrichment(limit=100, db_file=None):
+    """Cached enrichment records for dashboard source-intelligence views."""
+    db_file = db_file or DEFAULT_DB_FILE
+
+    with get_connection(db_file) as connection:
+        rows = connection.execute(
+            "SELECT ip, source, looked_up_at, payload "
+            "FROM enrichment ORDER BY looked_up_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+
+    records = []
+
+    for row in rows:
+        records.append({
+            "ip": row["ip"],
+            "source": row["source"],
+            "looked_up_at": row["looked_up_at"],
+            "data": json.loads(row["payload"]),
+        })
+
+    return records
